@@ -433,7 +433,72 @@ function AliasCopiable({ alias }) {
     );
 }
 
-function TabIntegrantes({ integrantes, gastosPorIntegrante, miId, avatarDe }) {
+/* Botón para que el administrador quite a un integrante. Pide confirmación antes de llamar a la API, porque no se puede deshacer desde la app */
+function QuitarIntegrante({ idGrupo, integrante, onQuitado }) {
+    const [estado, setEstado] = useState('reposo'); // 'reposo' | 'confirmando' | 'quitando'
+    const [error, setError] = useState('');
+    const nombre = nombreCorto(integrante);
+
+    const quitar = async () => {
+        setEstado('quitando');
+        setError('');
+        try {
+            await api.delete(`/grupos/${idGrupo}/miembros/${integrante.id}`);
+            onQuitado(); // La pantalla vuelve a pedir los datos y la fila desaparece
+        } catch (err) {
+            // Por ejemplo, el 409 cuando el integrante tiene saldo pendiente
+            setError(err.response?.data?.message || 'No se pudo quitar al integrante. Probá de nuevo.');
+            setEstado('reposo');
+        }
+    };
+
+    const BOTON = cx('inline-flex min-h-8 items-center rounded-xl px-2 text-sm font-semibold transition motion-reduce:transition-none', FOCUS);
+
+    return (
+        <div className="-ml-2 mt-0.5">
+            {estado === 'reposo' ? (
+                <button
+                    type="button"
+                    onClick={() => {
+                        setError('');
+                        setEstado('confirmando');
+                    }}
+                    aria-label={`Quitar a ${nombreCompleto(integrante)} del grupo`}
+                    className={cx(BOTON, 'font-medium text-slate-500 hover:bg-rose-50 hover:text-rose-700 active:bg-rose-100')}
+                >
+                    Quitar del grupo
+                </button>
+            ) : (
+                <div className="flex flex-wrap items-center gap-1">
+                    <span className="px-2 text-sm font-medium">¿Quitar a {nombre}?</span>
+                    <button
+                        type="button"
+                        onClick={quitar}
+                        disabled={estado === 'quitando'}
+                        className={cx(BOTON, 'bg-rose-600 text-white hover:bg-rose-700 disabled:cursor-progress disabled:opacity-70')}
+                    >
+                        {estado === 'quitando' ? 'Quitando...' : 'Quitar'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setEstado('reposo')}
+                        disabled={estado === 'quitando'}
+                        className={cx(BOTON, 'text-slate-600 hover:bg-slate-100 disabled:opacity-50')}
+                    >
+                        Cancelar
+                    </button>
+                </div>
+            )}
+            {error && (
+                <p role="alert" className="px-2 text-sm font-medium text-rose-700">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
+}
+
+function TabIntegrantes({ integrantes, gastosPorIntegrante, miId, avatarDe, idGrupo, esAdmin, onQuitado }) {
     return (
         <ul className="divide-y divide-slate-200 rounded-3xl border border-slate-200 bg-white px-4 shadow-lg shadow-emerald-900/5">
             {integrantes.map((u) => (
@@ -452,6 +517,10 @@ function TabIntegrantes({ integrantes, gastosPorIntegrante, miId, avatarDe }) {
                             <AliasCopiable alias={u.alias} />
                         ) : (
                             <p className="mt-0.5 truncate text-sm text-slate-500">Sin alias cargado</p>
+                        )}
+                        {/* Solo el administrador ve el botón, y nunca en su propia fila (el back tampoco lo permite) */}
+                        {esAdmin && u.id !== miId && (
+                            <QuitarIntegrante idGrupo={idGrupo} integrante={u} onQuitado={onQuitado} />
                         )}
                     </div>
                     <p className="shrink-0 text-right text-sm">
@@ -776,6 +845,9 @@ function DetalleGrupo() {
                         gastosPorIntegrante={gastosPorIntegrante}
                         miId={miId}
                         avatarDe={avatarDe}
+                        idGrupo={id}
+                        esAdmin={miId != null && grupo.creadorId === miId}
+                        onQuitado={() => setIntento((n) => n + 1)}
                     />
                 )}
             </div>

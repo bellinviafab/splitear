@@ -37,7 +37,7 @@ const listadoGruposUsuario = async (idUser) => {   //Reutilización para evitar 
 
 const getGrupo = async (idGrupo) => {  //Utilizado para detalleGrupo
     return await Grupo.findByPk(idGrupo, {
-        attributes: ['id', 'nombreGrupo', 'descripcion', 'fechaFin']
+        attributes: ['id', 'nombreGrupo', 'descripcion', 'fechaFin', 'creadorId']
     })
 }
 

@@ -78,34 +78,50 @@ const agregarMiembro = async (req, res, next) => {
             return res.status(200).json({ message: "El usuario no posee cuenta, se ha enviado un email de invitación" })
         }
 
-        if (await grupo.hasUser(newIntegrante))
-            return res.status(409).json({ message: "Usuario ya forma parte del grupo" })
+        const pertenencia = await Pertenencia.findOne({
+            where: { integranteId: newIntegrante.id, grupoId: grupo.id },
+            paranoid: false
+        })
 
-        await grupo.addUser(newIntegrante);
+        if (pertenencia === null)
+            await grupo.addUser(newIntegrante);
+        else
+            if (pertenencia.deletedAt === null)
+                return res.status(409).json({ message: "El usuario ya pertenece al grupo" })
+            else {
+                await pertenencia.restore()
+            }
+
+
         return res.status(201).json({ message: "Usuario añadido con exito" })
     } catch (error) {
         next(error);
     }
 }
 
-const eliminarMiembro = async (req, res) => { //Soft delete
+const eliminarMiembro = async (req, res, next) => { //Soft delete
     try {
         const grupo = await Grupo.findOne({ where: { id: req.params.id, creadorId: req.user.id } })
         const miembroElim = Number(req.params.userId) //Express parsea params como string
         if (!grupo) //Grupo inexistente o usuario no tiene permisos por no ser el creador
-            return res.status(404).json({ mensaje: "Grupo no encontrado y/o Usuario no autorizado" })
+            return res.status(404).json({ message: "Grupo no encontrado y/o Usuario no autorizado" })
 
         if (miembroElim == req.user.id)
-            return res.status(400).json({ mensaje: "El administrador no puede eliminarse" })
+            return res.status(400).json({ message: "El administrador no puede eliminarse" })
 
         if (!(await grupo.hasUser(miembroElim)))
-            return res.status(400).json({ mensaje: "Usuario no pertenece al grupo" })
+            return res.status(400).json({ message: "Usuario no pertenece al grupo" })
+
+        const gastado = await gastosService.obtenerTotalGastadoUsuario(grupo.id, miembroElim)
+        const consumido = await gastosService.obtenerTotalConsumidoUsuario(grupo.id, miembroElim)
+
+        if (gastado !== consumido) //No se puede quitar al usuario por tener saldo pendiente
+            return res.status(409).json({ message: "El usuario tiene saldo pendiente y no puede ser eliminado" })
 
         await grupo.removeUser(miembroElim)
-        return res.status(200).json({ mensaje: "Miembro eliminado con exito" })
+        return res.status(200).json({ message: "Miembro eliminado con exito" })
     } catch (error) {
-        console.error(error)
-        return res.sendStatus(500)
+        next(error)
     }
 }
 
